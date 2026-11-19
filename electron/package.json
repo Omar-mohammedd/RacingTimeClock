@@ -1,0 +1,9 @@
+{
+  "name": "racing-time-clock-electron",
+  "version": "1.0.0",
+  "description": "Electron frontend for Racing Time Clock",
+  "main": "main.cjs",
+  "scripts": { "start": "electron ." },
+  "dependencies": { "sql.js": "^1.13.0" },
+  "devDependencies": { "electron": "^45.3.4" }
+}

@@ -7,6 +7,7 @@ let racerSort={key:'Name',direction:1};
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const selectedSeason=()=>applicationData?.seasons.find(x=>x.Id===Number(applicationData.settings.seasonId))||applicationData?.seasons[0];
 const selectedCompetitionSeason=()=>applicationData?.seasons.find(x=>Number(x.Id)===Number(competitionSeasonId))||selectedSeason();
+function competitionDefaultSeason(){const preferred=selectedSeason(),hasRaces=seasonId=>races.some(raceRecord=>Number(raceRecord.SeasonId)===Number(seasonId)&&raceRecord.RaceCategory==='Competition');if(hasRaces(preferred?.Id))return preferred;return [...(applicationData?.seasons||[])].filter(season=>hasRaces(season.Id)).sort((first,second)=>Math.abs(first.StartYear-(preferred?.StartYear||first.StartYear))-Math.abs(second.StartYear-(preferred?.StartYear||second.StartYear))||second.StartYear-first.StartYear)[0]||preferred;}
 
 function categoryForRacer(birthYear,seasonStartYear){const age=Number(seasonStartYear)-Number(birthYear),rule=applicationData.configuration.ageCategories.find(categoryRule=>categoryRule.minimumAge!==undefined?age>=categoryRule.minimumAge:categoryRule.maximumAge!==undefined?age<=categoryRule.maximumAge:age===categoryRule.exactAge);return rule?.name||applicationData.configuration.ageCategories.at(-1).name}
 const racerCategory=r=>categoryForRacer(r.YearOfBirth,selectedSeason()?.StartYear||new Date().getFullYear());
@@ -29,7 +30,7 @@ function render(){
   if(page==='race')renderRace();
   if(page==='racers')renderRacers();
   if(page==='competitions'){
-    if(!applicationData.seasons.some(item=>Number(item.Id)===Number(competitionSeasonId)))competitionSeasonId=Number(selectedSeason()?.Id||0);
+    if(!applicationData.seasons.some(item=>Number(item.Id)===Number(competitionSeasonId)))competitionSeasonId=Number(competitionDefaultSeason()?.Id||0);
     const activeSeason=selectedCompetitionSeason();
     const seasonRaces=races.filter(raceRecord=>Number(raceRecord.SeasonId)===Number(activeSeason?.Id)&&raceRecord.RaceCategory==='Competition');
     if(competitionResultsOpen){

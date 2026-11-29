@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('api', {
   races: () => ipcRenderer.invoke('races:list'),
   competitionResults: (seasonId, competitionType, distance) => ipcRenderer.invoke('competition:results', seasonId, competitionType, distance),
   classifications: () => ipcRenderer.invoke('classifications:list'),
+  nationalTeam: seasonId => ipcRenderer.invoke('national-team:list', seasonId),
   raceDetails: raceId => ipcRenderer.invoke('race:details', raceId),
   deleteRace: raceId => ipcRenderer.invoke('race:delete', raceId),
   saveRace: race => ipcRenderer.invoke('race:save', race),

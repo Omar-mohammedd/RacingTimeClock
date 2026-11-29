@@ -58,7 +58,8 @@ const APP_CONFIG = Object.freeze({
   seasonCompetitions: Object.freeze([
     Object.freeze({ type: 'Classification', title: 'Qualifications / Classification', arabicTitle: 'جولة التصفيات (التصنيفية)' }),
     Object.freeze({ type: 'League', title: 'National League', arabicTitle: 'بطولة الدوري العام' }),
-    Object.freeze({ type: 'Cup', title: 'Egyptian Cup', arabicTitle: 'بطولة كأس مصر' })
+    Object.freeze({ type: 'Cup', title: 'Egyptian Cup', arabicTitle: 'بطولة كأس مصر' }),
+    Object.freeze({ type: 'National Team Qualifications', title: 'National Team Qualifications', arabicTitle: 'تصفيات منتخب مصر لسباقات السرعة' })
   ])
 });
 
@@ -155,6 +156,24 @@ function initializeDatabase() {
     BestTime INTEGER NOT NULL,
     UpdatedAt TEXT NOT NULL,
     PRIMARY KEY (SeasonId, RacerId, Distance, AgeCategory, IsMale)
+  )`);
+  database.run(`CREATE TABLE IF NOT EXISTS RacerNationalTeamQualifications (
+    SeasonId INTEGER NOT NULL REFERENCES Seasons(Id) ON DELETE CASCADE,
+    RacerId INTEGER NOT NULL REFERENCES Racers(Id) ON DELETE CASCADE,
+    AgeCategory TEXT NOT NULL CHECK(AgeCategory IN ('Senior', 'Junior')),
+    IsAfricanTeam INTEGER NOT NULL DEFAULT 0 CHECK(IsAfricanTeam IN (0, 1)),
+    AfricanShortRank INTEGER,
+    AfricanShortPoints INTEGER,
+    AfricanLongRank INTEGER,
+    AfricanLongPoints INTEGER,
+    IsWorldTeam INTEGER NOT NULL DEFAULT 0 CHECK(IsWorldTeam IN (0, 1)),
+    WorldRank INTEGER,
+    WorldDistance TEXT NOT NULL DEFAULT '100m',
+    Source TEXT NOT NULL DEFAULT '',
+    UpdatedAt TEXT NOT NULL,
+    PRIMARY KEY (SeasonId, RacerId, AgeCategory),
+    CHECK(IsAfricanTeam=1 OR (AfricanShortRank IS NULL AND AfricanLongRank IS NULL)),
+    CHECK(IsWorldTeam=1 OR WorldRank IS NULL)
   )`);
 
   const schemaUpdates = [
@@ -315,6 +334,11 @@ function registerIpcHandlers() {
     WHERE R.SeasonId=? AND R.RaceCategory=? AND R.CompetitionType=? AND R.Distance=?
     ORDER BY R.StartDateTime, R.Id, RR.Position`, [seasonId, APP_CONFIG.competitionCategory, competitionType, distance]));
   ipcMain.handle('classifications:list', () => queryRows('SELECT * FROM RacerSeasonClassifications ORDER BY SeasonId DESC, Distance, AgeCategory, IsMale, SeedRank'));
+  ipcMain.handle('national-team:list', (_event, seasonId) => queryRows(`SELECT Q.*, P.Name, P.IsMale
+    FROM RacerNationalTeamQualifications Q
+    JOIN Racers P ON P.Id=Q.RacerId
+    WHERE Q.SeasonId=? AND (Q.IsAfricanTeam=1 OR Q.IsWorldTeam=1)
+    ORDER BY P.Name COLLATE NOCASE`, [seasonId]));
   ipcMain.handle('race:details', (_event, raceId) => queryRows(`SELECT RR.*, P.Name, P.RacingNumber, P.YearOfBirth
     FROM RacerResults RR LEFT JOIN Racers P ON P.Id=RR.RacerId WHERE RR.RaceId=? ORDER BY RR.Position`, [raceId]));
 

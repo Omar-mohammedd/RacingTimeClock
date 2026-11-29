@@ -1299,6 +1299,7 @@ main#content{
   background:var(--surface2);
   color:var(--muted)
 }
+.national-team-badge{display:inline-flex;align-items:center;vertical-align:middle;margin-inline-start:7px;padding:3px 7px;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--border));border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:10px;font-weight:700;white-space:nowrap;cursor:help}
 
 
 

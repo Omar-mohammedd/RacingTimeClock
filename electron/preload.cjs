@@ -1,2 +1,19 @@
-const {contextBridge,ipcRenderer}=require('electron');
-contextBridge.exposeInMainWorld('api',{init:()=>ipcRenderer.invoke('app:get-init'),set:(...a)=>ipcRenderer.invoke('settings:set',...a),racers:()=>ipcRenderer.invoke('racers:list'),saveRacer:r=>ipcRenderer.invoke('racer:save',r),status:(...a)=>ipcRenderer.invoke('racer:status',...a),deleteRacer:id=>ipcRenderer.invoke('racer:delete',id),races:()=>ipcRenderer.invoke('races:list'),classifications:()=>ipcRenderer.invoke('classifications:list'),raceDetails:id=>ipcRenderer.invoke('race:details',id),deleteRace:id=>ipcRenderer.invoke('race:delete',id),saveRace:r=>ipcRenderer.invoke('race:save',r),setSeason:id=>ipcRenderer.invoke('season:set',id),addSeason:y=>ipcRenderer.invoke('season:add',y),category:(...a)=>ipcRenderer.invoke('db:category',...a)});
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('api', {
+  init: () => ipcRenderer.invoke('app:get-init'),
+  set: (...argumentsList) => ipcRenderer.invoke('settings:set', ...argumentsList),
+  racers: () => ipcRenderer.invoke('racers:list'),
+  saveRacer: racer => ipcRenderer.invoke('racer:save', racer),
+  status: (...argumentsList) => ipcRenderer.invoke('racer:status', ...argumentsList),
+  deleteRacer: racerId => ipcRenderer.invoke('racer:delete', racerId),
+  races: () => ipcRenderer.invoke('races:list'),
+  competitionResults: (seasonId, competitionType, distance) => ipcRenderer.invoke('competition:results', seasonId, competitionType, distance),
+  classifications: () => ipcRenderer.invoke('classifications:list'),
+  raceDetails: raceId => ipcRenderer.invoke('race:details', raceId),
+  deleteRace: raceId => ipcRenderer.invoke('race:delete', raceId),
+  saveRace: race => ipcRenderer.invoke('race:save', race),
+  setSeason: seasonId => ipcRenderer.invoke('season:set', seasonId),
+  addSeason: startYear => ipcRenderer.invoke('season:add', startYear),
+  category: (...argumentsList) => ipcRenderer.invoke('db:category', ...argumentsList)
+});

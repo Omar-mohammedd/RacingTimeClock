@@ -1,1 +1,34 @@
-<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Racing Time Clock</title><link rel="stylesheet" href="styles.css"></head><body><div class="app"><aside class="sidebar"><div class="brand"><img src="../Assets/icons/LOGO.png"><div><strong>RacingTime</strong><small>CLOCK</small></div></div><nav><button data-page="new" class="active">New Race</button><button data-page="racers">Racers</button><button data-page="log">Races Log</button></nav><button class="settings-nav" data-page="settings">Settings</button></aside><main id="content"></main></div><dialog id="modal" class="modal"></dialog><script src="renderer.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Racing Time Clock</title>
+    <link rel="icon" href="assets/LOGO.png">
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <div class="brand">
+          <img src="assets/LOGO.png" alt="">
+          <div>
+            <strong>RacingTime</strong>
+            <small>CLOCK</small>
+          </div>
+        </div>
+        <nav aria-label="Main navigation">
+          <button data-page="new" class="active">New Race</button>
+          <button data-page="racers">Racers</button>
+          <button data-page="competitions">Competitions</button>
+          <button data-page="log">Races Log</button>
+        </nav>
+        <button class="settings-nav" data-page="settings">Settings</button>
+      </aside>
+      <main id="content"></main>
+    </div>
+    <dialog id="modal" class="modal"></dialog>
+    <script src="renderer.js"></script>
+  </body>
+</html>

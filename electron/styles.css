@@ -2116,6 +2116,16 @@ main#content{
 .result-rank{text-align:right}
 .competition-result-row .classification-badge{justify-self:end}
 .competition-empty{padding:24px;color:var(--muted);text-align:center;font-size:13px}
+.competition-mode-switch{display:flex;flex:none;gap:4px;margin-left:auto;padding:3px;border:1px solid var(--border);border-radius:9px;background:var(--surface2)}
+.competition-mode-switch button{min-width:76px}
+.competition-bracket{display:flex;align-items:stretch;gap:18px;overflow-x:auto;padding:4px 4px 14px}
+.bracket-round{display:flex;flex:none;flex-direction:column;justify-content:center;gap:12px;min-width:210px}
+.bracket-round>h3,.relay-results>h3{margin:0 0 2px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.bracket-heats{display:flex;flex-direction:column;justify-content:space-around;gap:12px;flex:1}
+.bracket-heat{width:210px}
+.relay-results{display:grid;gap:8px;margin-top:16px}
+.relay-detail-team{padding:12px;border-bottom:1px solid var(--border)}
+.relay-detail-team h3{margin:0 0 8px;font-size:14px}
 @media(max-width:900px){.competition-gender-columns{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:650px){.competitions-page-head{flex-wrap:wrap}.competition-season-picker{gap:7px}.competition-results-heading{gap:8px;flex-wrap:wrap}.competition-results-heading .heading h1{font-size:20px}.competition-results-heading>button{padding:7px 9px}.competition-results-heading .competition-season-picker{margin-left:0}.competition-result-row{grid-template-columns:minmax(0,1fr) auto 36px 22px;gap:5px}}
 @media(max-width:1050px){.competition-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

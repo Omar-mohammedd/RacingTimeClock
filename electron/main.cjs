@@ -51,6 +51,10 @@ const APP_CONFIG = Object.freeze({
     'National Championship',
     'Classification',
     'League',
+    'League Round 1',
+    'League Round 2',
+    'League Round 3',
+    'League Round 4',
     'Cup',
     'National Team Qualifications',
     'Friendly'
@@ -113,6 +117,19 @@ function initializeDatabase() {
     SeniorMinimumBirthYear INTEGER NOT NULL DEFAULT ${new Date().getFullYear() - 18},
     IsActive INTEGER NOT NULL DEFAULT 1
   )`);
+  database.run(`CREATE TABLE IF NOT EXISTS Competitions (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    SeasonId INTEGER NOT NULL REFERENCES Seasons(Id) ON DELETE CASCADE,
+    CompetitionType TEXT NOT NULL,
+    Title TEXT NOT NULL,
+    ArabicTitle TEXT NOT NULL DEFAULT '',
+    StartDate TEXT NOT NULL DEFAULT '',
+    EndDate TEXT NOT NULL DEFAULT '',
+    SourceUrl TEXT NOT NULL DEFAULT '',
+    IsConfirmed INTEGER NOT NULL DEFAULT 1,
+    UNIQUE(SeasonId, CompetitionType)
+  )`);
+
   database.run(`CREATE TABLE IF NOT EXISTS Racers (
     Id INTEGER PRIMARY KEY AUTOINCREMENT,
     RacerId TEXT NOT NULL,
@@ -131,7 +148,16 @@ function initializeDatabase() {
     StartDateTime TEXT NOT NULL,
     RacerCount INTEGER NOT NULL,
     IsCompleted INTEGER NOT NULL,
-    SeasonId INTEGER NOT NULL REFERENCES Seasons(Id) ON DELETE RESTRICT
+    SeasonId INTEGER NOT NULL REFERENCES Seasons(Id) ON DELETE RESTRICT,
+    CompetitionId INTEGER REFERENCES Competitions(Id) ON DELETE SET NULL,
+    AgeGroup TEXT NOT NULL DEFAULT '',
+    EventGender INTEGER,
+    StageName TEXT NOT NULL DEFAULT '',
+    StageOrder INTEGER NOT NULL DEFAULT 0,
+    HeatNumber INTEGER NOT NULL DEFAULT 0,
+    HeatLabel TEXT NOT NULL DEFAULT '',
+    EventKey TEXT NOT NULL DEFAULT '',
+    ImportKey TEXT
   )`);
   database.run(`CREATE TABLE IF NOT EXISTS RacerResults (
     Id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -143,8 +169,48 @@ function initializeDatabase() {
     FinishTimestamp INTEGER NOT NULL,
     Classification TEXT NOT NULL DEFAULT '',
     FinishStatus TEXT NOT NULL DEFAULT 'Finished',
-    EventPosition INTEGER NOT NULL DEFAULT 0
+    EventPosition INTEGER NOT NULL DEFAULT 0,
+    ResultScore INTEGER NOT NULL DEFAULT 0,
+    ImportKey TEXT
   )`);
+  database.run(`CREATE TABLE IF NOT EXISTS RacerSeasonNumbers (
+    SeasonId INTEGER NOT NULL REFERENCES Seasons(Id) ON DELETE CASCADE,
+    RacerId INTEGER NOT NULL REFERENCES Racers(Id) ON DELETE CASCADE,
+    RacingNumber TEXT NOT NULL,
+    Club TEXT NOT NULL DEFAULT '',
+    Source TEXT NOT NULL DEFAULT '',
+    UpdatedAt TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (SeasonId, RacerId)
+  )`);
+  database.run(`CREATE TABLE IF NOT EXISTS RelayEvents (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    CompetitionId INTEGER NOT NULL REFERENCES Competitions(Id) ON DELETE CASCADE,
+    Distance TEXT NOT NULL,
+    AgeCategory TEXT NOT NULL,
+    IsMale INTEGER NOT NULL,
+    StartDateTime TEXT NOT NULL,
+    SourceUrl TEXT NOT NULL DEFAULT '',
+    ImportKey TEXT NOT NULL UNIQUE
+  )`);
+  database.run(`CREATE TABLE IF NOT EXISTS RelayTeams (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    RelayEventId INTEGER NOT NULL REFERENCES RelayEvents(Id) ON DELETE CASCADE,
+    TeamName TEXT NOT NULL,
+    Club TEXT NOT NULL DEFAULT '',
+    Position INTEGER NOT NULL,
+    FinishTime INTEGER NOT NULL DEFAULT 0,
+    FinishStatus TEXT NOT NULL DEFAULT 'Finished',
+    UNIQUE(RelayEventId, TeamName)
+  )`);
+  database.run(`CREATE TABLE IF NOT EXISTS RelayTeamMembers (
+    RelayTeamId INTEGER NOT NULL REFERENCES RelayTeams(Id) ON DELETE CASCADE,
+    RacerId INTEGER REFERENCES Racers(Id) ON DELETE RESTRICT,
+    Bib TEXT NOT NULL DEFAULT '',
+    LegOrder INTEGER NOT NULL,
+    PRIMARY KEY(RelayTeamId, LegOrder),
+    UNIQUE(RelayTeamId, RacerId)
+  )`);
+
   database.run(`CREATE TABLE IF NOT EXISTS RacerSeasonClassifications (
     SeasonId INTEGER NOT NULL REFERENCES Seasons(Id) ON DELETE CASCADE,
     RacerId INTEGER NOT NULL REFERENCES Racers(Id) ON DELETE CASCADE,
@@ -180,10 +246,22 @@ function initializeDatabase() {
     ['Racers', 'RacingNumber', "TEXT NOT NULL DEFAULT ''"],
     ['Racers', 'Club', `TEXT NOT NULL DEFAULT '${APP_CONFIG.defaultClub}'`],
     ['Races', 'CompetitionType', "TEXT NOT NULL DEFAULT ''"],
+    ['Races', 'CompetitionId', 'INTEGER REFERENCES Competitions(Id) ON DELETE SET NULL'],
+    ['Races', 'AgeGroup', "TEXT NOT NULL DEFAULT ''"],
+    ['Races', 'EventGender', 'INTEGER'],
+    ['Races', 'StageName', "TEXT NOT NULL DEFAULT ''"],
+    ['Races', 'StageOrder', 'INTEGER NOT NULL DEFAULT 0'],
+    ['Races', 'HeatNumber', 'INTEGER NOT NULL DEFAULT 0'],
+    ['Races', 'HeatLabel', "TEXT NOT NULL DEFAULT ''"],
+    ['Races', 'EventKey', "TEXT NOT NULL DEFAULT ''"],
+    ['Races', 'ImportKey', 'TEXT'],
     ['Races', 'RaceCategory', `TEXT NOT NULL DEFAULT '${APP_CONFIG.trainingCategory}'`],
     ['RacerResults', 'Classification', "TEXT NOT NULL DEFAULT ''"],
     ['RacerResults', 'FinishStatus', "TEXT NOT NULL DEFAULT 'Finished'"],
-    ['RacerResults', 'EventPosition', 'INTEGER NOT NULL DEFAULT 0']
+    ['RacerResults', 'EventPosition', 'INTEGER NOT NULL DEFAULT 0'],
+    ['RacerResults', 'ResultScore', 'INTEGER NOT NULL DEFAULT 0'],
+    ['RacerResults', 'ImportKey', 'TEXT'],
+    ['RacerSeasonNumbers', 'Club', "TEXT NOT NULL DEFAULT ''"]
   ];
 
   for (const [tableName, columnName, definition] of schemaUpdates) {
@@ -194,6 +272,8 @@ function initializeDatabase() {
       database.run(`UPDATE Races SET RaceCategory='${APP_CONFIG.competitionCategory}' WHERE COALESCE(CompetitionType, '')<>''`);
     }
   }
+  database.run('CREATE UNIQUE INDEX IF NOT EXISTS UX_Races_ImportKey ON Races(ImportKey) WHERE ImportKey IS NOT NULL');
+  database.run('CREATE UNIQUE INDEX IF NOT EXISTS UX_RacerResults_ImportKey ON RacerResults(ImportKey) WHERE ImportKey IS NOT NULL');
 
   const currentDate = new Date();
   const currentSeasonStartYear = currentDate.getMonth() >= APP_CONFIG.autoSeasonStartMonth
@@ -207,6 +287,28 @@ function initializeDatabase() {
     const seasonName = `${startYear}/${String((startYear + 1) % 100).padStart(2, '0')}`;
     database.run('INSERT INTO Seasons(Name, StartYear, IsActive) VALUES(?, ?, 1)', [seasonName, startYear]);
   }
+
+  const competitionSeeds = [
+    [2025, 'Classification', 'Qualifications / Classification', 'جولة التصفيات (التصنيفية)', '2025-12-19', '2025-12-19', 'https://www.egyptskate.org/events/speed_classification_2025_2026'],
+    [2025, 'League Round 1', 'National League · Round 1', 'بطولة الدوري العام · الجولة الأولى', '2026-02-14', '2026-02-14', 'https://www.egyptskate.org/events/speed_league_round_1_2025_2026'],
+    [2025, 'League Round 2', 'National League · Round 2', 'بطولة الدوري العام · الجولة الثانية', '2026-04-04', '2026-04-04', 'https://www.egyptskate.org/events/speed_league_round_2_2025_2026'],
+    [2025, 'League Round 3', 'National League · Round 3', 'بطولة الدوري العام · الجولة الثالثة', '2026-04-24', '2026-04-25', 'https://www.egyptskate.org/events/speed_league_round_3_2025_2026'],
+    [2025, 'League Round 4', 'National League · Round 4', 'بطولة الدوري العام · الجولة الرابعة', '2026-06-20', '2026-06-20', 'https://www.egyptskate.org/events/speed_league_round_4_2025_2026'],
+    [2025, 'Cup', 'Egyptian Cup', 'بطولة كأس مصر', '2026-07-01', '2026-07-04', 'https://www.egyptskate.org/events/kas-msr-lsbaqat-alsrah-mwsm-2025-2026'],
+    [2026, 'Classification', 'Qualifications / Classification', 'جولة التصفيات (التصنيفية)', '2026-11-10', '2026-11-14', '']
+  ];
+  for (const [startYear, type, title, arabicTitle, startDate, endDate, sourceUrl] of competitionSeeds) {
+    const season = queryRows('SELECT Id FROM Seasons WHERE StartYear=?', [startYear])[0];
+    if (season) database.run('INSERT OR IGNORE INTO Competitions(SeasonId, CompetitionType, Title, ArabicTitle, StartDate, EndDate, SourceUrl) VALUES(?, ?, ?, ?, ?, ?, ?)', [season.Id, type, title, arabicTitle, startDate, endDate, sourceUrl]);
+  }
+  const previousSeason = queryRows('SELECT Id FROM Seasons WHERE StartYear=2025')[0];
+  if (previousSeason) {
+    database.run(`UPDATE Races SET CompetitionType=CASE substr(StartDateTime, 1, 10)
+      WHEN '2026-02-14' THEN 'League Round 1' WHEN '2026-04-03' THEN 'League Round 2'
+      WHEN '2026-04-24' THEN 'League Round 3' WHEN '2026-06-19' THEN 'League Round 4'
+      ELSE CompetitionType END WHERE SeasonId=? AND CompetitionType='League'`, [previousSeason.Id]);
+  }
+  database.run(`UPDATE Races SET CompetitionId=(SELECT C.Id FROM Competitions C WHERE C.SeasonId=Races.SeasonId AND C.CompetitionType=Races.CompetitionType) WHERE RaceCategory='Competition' AND CompetitionId IS NULL`);
 
   const currentSeason = queryRows('SELECT Id FROM Seasons WHERE StartYear=? AND IsActive=1', [currentSeasonStartYear])[0];
   if (currentSeason) {
@@ -237,6 +339,16 @@ function ageCategory(birthYear, seasonStartYear) {
   return rule?.name || APP_CONFIG.ageCategories.at(-1).name;
 }
 
+function seasonAgeBand(birthYear, seasonStartYear) {
+  const birth = Number(birthYear);
+  const start = Number(seasonStartYear);
+  if (!birth || !start) return '';
+  if (birth <= start - 18) return 'Senior';
+  if (birth >= start - 17 && birth <= start - 16) return `${start - 17}-${start - 16}`;
+  if (birth >= start - 15 && birth <= start - 14) return `${start - 15}-${start - 14}`;
+  return String(birth);
+}
+
 function refreshSeasonClassifications(seasonId, distance) {
   const limit = classificationLimit(distance);
   if (!limit) return;
@@ -254,7 +366,7 @@ function refreshSeasonClassifications(seasonId, distance) {
   const groups = new Map();
 
   for (const result of results) {
-    const category = ageCategory(result.YearOfBirth, seasonStartYear);
+    const category = seasonAgeBand(result.YearOfBirth, seasonStartYear);
     const key = `${result.IsMale}|${category}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push({ ...result, AgeCategory: category });
@@ -282,6 +394,10 @@ function registerIpcHandlers() {
   ipcMain.handle('app:get-init', () => ({
     settings,
     seasons: queryRows('SELECT * FROM Seasons WHERE IsActive=1 ORDER BY StartYear DESC'),
+    competitions: queryRows('SELECT * FROM Competitions ORDER BY SeasonId DESC, StartDate, Id'),
+    relayResults: queryRows(`SELECT E.Id AS RelayEventId, E.CompetitionId, C.SeasonId, C.CompetitionType, E.Distance, E.AgeCategory, E.IsMale, E.StartDateTime, T.Id AS TeamId, T.TeamName, T.Club, T.Position, T.FinishTime, T.FinishStatus, GROUP_CONCAT(P.Name, ' · ') AS MemberNames, GROUP_CONCAT(M.Bib, ',') AS MemberBibs, GROUP_CONCAT(M.RacerId, ',') AS MemberIds
+      FROM RelayEvents E JOIN Competitions C ON C.Id=E.CompetitionId JOIN RelayTeams T ON T.RelayEventId=E.Id
+      LEFT JOIN RelayTeamMembers M ON M.RelayTeamId=T.Id LEFT JOIN Racers P ON P.Id=M.RacerId GROUP BY T.Id ORDER BY E.StartDateTime, E.Id, T.Position`),
     themeDark: settings.theme === 'Dark' || (settings.theme === 'System' && nativeTheme.shouldUseDarkColors),
     configuration: {
       defaultClub: APP_CONFIG.defaultClub,
@@ -321,26 +437,29 @@ function registerIpcHandlers() {
   });
   ipcMain.handle('racer:status', (_event, racerId, isActive) => persistDatabaseChange('UPDATE Racers SET IsActive=? WHERE Id=?', [Number(isActive), racerId]));
   ipcMain.handle('racer:delete', (_event, racerId) => persistDatabaseChange('DELETE FROM Racers WHERE Id=?', [racerId]));
-  ipcMain.handle('races:list', () => queryRows('SELECT R.*, S.Name AS SeasonName FROM Races R LEFT JOIN Seasons S ON S.Id=R.SeasonId ORDER BY StartDateTime DESC'));
+  ipcMain.handle('races:list', () => queryRows('SELECT R.*, S.Name AS SeasonName, C.Title AS CompetitionName FROM Races R LEFT JOIN Seasons S ON S.Id=R.SeasonId LEFT JOIN Competitions C ON C.Id=R.CompetitionId ORDER BY StartDateTime DESC'));
+  ipcMain.handle('relay:details', (_event, relayEventId) => queryRows(`SELECT E.Distance, E.AgeCategory, E.IsMale, E.StartDateTime, T.TeamName, T.Club, T.Position, T.FinishTime, T.FinishStatus, P.Name, COALESCE(SN.RacingNumber, M.Bib, P.RacingNumber) AS RacingNumber, M.Bib, M.LegOrder FROM RelayEvents E JOIN Competitions C ON C.Id=E.CompetitionId JOIN RelayTeams T ON T.RelayEventId=E.Id LEFT JOIN RelayTeamMembers M ON M.RelayTeamId=T.Id LEFT JOIN Racers P ON P.Id=M.RacerId LEFT JOIN RacerSeasonNumbers SN ON SN.SeasonId=C.SeasonId AND SN.RacerId=P.Id WHERE E.Id=? ORDER BY T.Position, M.LegOrder`, [relayEventId]));
   ipcMain.handle('competition:results', (_event, seasonId, competitionType, distance) => queryRows(`SELECT
-    R.Id AS RaceId, R.SeasonId, R.Distance, R.StartDateTime, R.RacerCount,
-    RR.Id AS ResultId, RR.RacerId, RR.RacerNumber, RR.Position, RR.EventPosition, RR.FinishTime, RR.FinishStatus, RR.Classification,
-    P.Id AS PlayerId, P.Name, P.RacingNumber, P.YearOfBirth, P.IsMale,
+    R.Id AS RaceId, R.SeasonId, R.Distance, R.StartDateTime, R.RacerCount, R.CompetitionId, R.AgeGroup, R.EventGender, R.StageName, R.StageOrder, R.HeatNumber, R.HeatLabel, R.EventKey,
+    RR.Id AS ResultId, RR.RacerId, RR.RacerNumber, RR.Position, RR.EventPosition, RR.FinishTime, RR.FinishStatus, RR.Classification, RR.ResultScore,
+    P.Id AS PlayerId, P.Name, COALESCE(SN.RacingNumber,P.RacingNumber) AS RacingNumber, COALESCE(SN.Club,P.Club) AS Club, P.YearOfBirth, P.IsMale,
     COALESCE(SC.Classification, RR.Classification) AS SeasonClassification, SC.SeedRank AS SeasonRank, SC.BestTime AS SeasonBestTime
     FROM Races R
     JOIN RacerResults RR ON RR.RaceId=R.Id
     JOIN Racers P ON P.Id=RR.RacerId
-    LEFT JOIN RacerSeasonClassifications SC ON SC.SeasonId=R.SeasonId AND SC.RacerId=P.Id AND SC.Distance=R.Distance AND SC.IsMale=P.IsMale
+    JOIN Seasons S ON S.Id=R.SeasonId
+    LEFT JOIN RacerSeasonNumbers SN ON SN.SeasonId=R.SeasonId AND SN.RacerId=P.Id
+    LEFT JOIN RacerSeasonClassifications SC ON SC.SeasonId=R.SeasonId AND SC.RacerId=P.Id AND SC.Distance=R.Distance AND SC.IsMale=P.IsMale AND SC.AgeCategory=CASE WHEN P.YearOfBirth<=S.StartYear-18 THEN 'Senior' WHEN P.YearOfBirth BETWEEN S.StartYear-17 AND S.StartYear-16 THEN CAST(S.StartYear-17 AS TEXT)||'-'||CAST(S.StartYear-16 AS TEXT) WHEN P.YearOfBirth BETWEEN S.StartYear-15 AND S.StartYear-14 THEN CAST(S.StartYear-15 AS TEXT)||'-'||CAST(S.StartYear-14 AS TEXT) ELSE CAST(P.YearOfBirth AS TEXT) END
     WHERE R.SeasonId=? AND R.RaceCategory=? AND R.CompetitionType=? AND R.Distance=?
-    ORDER BY R.StartDateTime, R.Id, RR.Position`, [seasonId, APP_CONFIG.competitionCategory, competitionType, distance]));
+    ORDER BY R.StartDateTime, R.StageOrder, R.HeatNumber, R.Id, RR.Position`, [seasonId, APP_CONFIG.competitionCategory, competitionType, distance]));
   ipcMain.handle('classifications:list', () => queryRows('SELECT * FROM RacerSeasonClassifications ORDER BY SeasonId DESC, Distance, AgeCategory, IsMale, SeedRank'));
   ipcMain.handle('national-team:list', (_event, seasonId) => queryRows(`SELECT Q.*, P.Name, P.IsMale
     FROM RacerNationalTeamQualifications Q
     JOIN Racers P ON P.Id=Q.RacerId
     WHERE Q.SeasonId=? AND (Q.IsAfricanTeam=1 OR Q.IsWorldTeam=1)
     ORDER BY P.Name COLLATE NOCASE`, [seasonId]));
-  ipcMain.handle('race:details', (_event, raceId) => queryRows(`SELECT RR.*, P.Name, P.RacingNumber, P.YearOfBirth
-    FROM RacerResults RR LEFT JOIN Racers P ON P.Id=RR.RacerId WHERE RR.RaceId=? ORDER BY RR.Position`, [raceId]));
+  ipcMain.handle('race:details', (_event, raceId) => queryRows(`SELECT RR.*, P.Name, COALESCE(SN.RacingNumber, P.RacingNumber) AS RacingNumber, COALESCE(SN.Club,P.Club) AS Club, P.YearOfBirth, R.Distance, R.StageName, R.HeatLabel, R.HeatNumber
+    FROM RacerResults RR LEFT JOIN Racers P ON P.Id=RR.RacerId JOIN Races R ON R.Id=RR.RaceId LEFT JOIN RacerSeasonNumbers SN ON SN.SeasonId=R.SeasonId AND SN.RacerId=P.Id WHERE RR.RaceId=? ORDER BY RR.Position`, [raceId]));
 
   ipcMain.handle('race:delete', (_event, raceId) => {
     const race = queryRows('SELECT SeasonId, Distance, RaceCategory, CompetitionType FROM Races WHERE Id=?', [raceId])[0];
@@ -364,9 +483,18 @@ function registerIpcHandlers() {
   ipcMain.handle('race:save', (_event, race) => {
     database.run('BEGIN');
     try {
-      database.run(`INSERT INTO Races(Distance, RaceType, CompetitionType, RaceCategory, StartDateTime, RacerCount, IsCompleted, SeasonId)
-        VALUES(?, ?, ?, ?, ?, ?, 1, ?)`,
-      [race.distance, race.type, race.competition, race.raceCategory || APP_CONFIG.trainingCategory, race.startedAt, race.racers.length, race.seasonId]);
+      let competitionId = null;
+      if (race.raceCategory === APP_CONFIG.competitionCategory && race.competition) {
+        let competition = queryRows('SELECT Id FROM Competitions WHERE SeasonId=? AND CompetitionType=?', [race.seasonId, race.competition])[0];
+        if (!competition) {
+          database.run('INSERT INTO Competitions(SeasonId, CompetitionType, Title, ArabicTitle) VALUES(?, ?, ?, ?)', [race.seasonId, race.competition, race.competition, '']);
+          competition = queryRows('SELECT Id FROM Competitions WHERE SeasonId=? AND CompetitionType=?', [race.seasonId, race.competition])[0];
+        }
+        competitionId = competition.Id;
+      }
+      database.run(`INSERT INTO Races(Distance, RaceType, CompetitionType, RaceCategory, StartDateTime, RacerCount, IsCompleted, SeasonId, CompetitionId)
+        VALUES(?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+      [race.distance, race.type, race.competition, race.raceCategory || APP_CONFIG.trainingCategory, race.startedAt, race.racers.length, race.seasonId, competitionId]);
       const raceId = queryRows('SELECT last_insert_rowid() AS Id')[0].Id;
       [...race.racers].sort((first, second) => first.finishMs - second.finishMs).forEach((racer, index) => {
         database.run(`INSERT INTO RacerResults
